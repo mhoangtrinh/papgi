@@ -1118,6 +1118,7 @@ export class App {
       this.setDoc(info);
       void this.remember(keep);
       void this.checkSigned(target, keep);
+      void this.checkXfa();
       if (info.pageCount > 0 && !(await this.engine.pageText(0)).trim()) {
         const scanned = info.pageCount === 1 || !(await this.engine.pageText(Math.min(1, info.pageCount - 1))).trim();
         if (scanned) toast("This looks like a scan: there's no text to select yet.", "info", { label: "Recognize text", run: () => void this.recognize() });
@@ -1164,6 +1165,27 @@ export class App {
       // (e.g. a time stamp, or an old kind of signature)
       else if (tab.sigs.some((x) => x.status === "unknown")) toast("Signed, but not every signature could be checked here.", "info", details);
       else toast(names.length ? `Signed by ${names.join(", ")}.` : "Signed.", "info", details);
+    } catch {
+      /* (only extra information) */
+    }
+  }
+
+  /**
+   * A dynamic Adobe XFA form (often official forms): only Adobe apps can build its pages;
+   * here, like in every other app, its placeholder page shows ("Please wait…"). Say so.
+   */
+  private async checkXfa(): Promise<void> {
+    try {
+      if ((await this.engine.xfaKind()) !== "dynamic") return;
+      toast("This is an Adobe XFA form: only Adobe Acrobat or Reader can show and fill it in.", "info", {
+        label: "Why?",
+        run: () =>
+          void modal({
+            title: "Adobe XFA form",
+            body: `<p>${esc(t("This form was made with Adobe's form designer (XFA). Its pages are only built when it's opened in Adobe Acrobat or the free Adobe Acrobat Reader; every other app, papgi included, gets the placeholder page it carries instead."))}</p><p>${esc(t("Open it in Adobe Acrobat Reader to fill it in. If you need it in papgi afterwards, print it from Reader to PDF first."))}</p>`,
+            actions: [{ label: "OK", value: "ok", primary: true }],
+          }),
+      });
     } catch {
       /* (only extra information) */
     }

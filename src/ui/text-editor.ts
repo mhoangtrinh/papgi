@@ -23,6 +23,12 @@ export function loadEditorFont(base: string, family: string, file: string, bold:
 
 const rgbCss = (c: [number, number, number]) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
 
+interface Snap {
+  chars: { c: string; s: number }[];
+  a: number;
+  b: number;
+}
+
 /** Placeholder that holds the style for what's typed next (Bold / Italic with nothing selected). */
 const HOLD = "\u200B";
 
@@ -35,6 +41,15 @@ export class ParagraphEditor {
   private readonly own: number;
   private readonly variantList: StyleVariant[] = [];
   private readonly variantAt = new Map<string, number>();
+  /**
+   * The editor's own undo / redo (the browser's own loses track once bold / italic redraws
+   * the text): letters, styles and selection before each change; typing in a row is one step.
+   */
+  private undoStack: Snap[] = [];
+  private redoStack: Snap[] = [];
+  private lastEdit = { kind: "", at: 0 };
+  /** (inside papgi's own insertText calls: already remembered) */
+  private inserting = false;
 
   constructor(
     readonly page: number,
@@ -84,7 +99,15 @@ export class ParagraphEditor {
       } else if (e.key === "Enter") {
         // a plain line break, not a new <div>
         e.preventDefault();
-        document.execCommand("insertText", false, "\n");
+        this.remember("break");
+        this.insert("\n");
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "y")) {
+        // (the editor's own undo, not the page's)
+        e.preventDefault();
+        e.stopPropagation();
+        const redo = e.key.toLowerCase() === "y" || e.shiftKey;
+        if (redo) this.redo();
+        else this.undo();
       } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === "b" || e.key.toLowerCase() === "i")) {
         e.preventDefault();
         this.toggle(e.key.toLowerCase() === "b" ? "bold" : "italic");
@@ -93,12 +116,23 @@ export class ParagraphEditor {
     el.addEventListener("paste", (e) => {
       e.preventDefault();
       const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
-      document.execCommand("insertText", false, text);
+      this.remember("paste");
+      this.insert(text);
     });
     // keep the browser's formatting tags out (the PDF side doesn't know them): papgi's own
     // bold / italic instead (e.g. from the iPhone's B I U menu)
     el.addEventListener("beforeinput", (e) => {
-      if (!e.inputType.startsWith("format")) return;
+      if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
+        // (e.g. from the browser's Edit menu)
+        e.preventDefault();
+        if (e.inputType === "historyUndo") this.undo();
+        else this.redo();
+        return;
+      }
+      if (!e.inputType.startsWith("format")) {
+        if (!this.inserting) this.remember(e.inputType.startsWith("delete") ? "delete" : e.inputType === "insertText" ? "type" : e.inputType);
+        return;
+      }
       e.preventDefault();
       if (e.inputType === "formatBold") this.toggle("bold");
       else if (e.inputType === "formatItalic") this.toggle("italic");
@@ -217,6 +251,7 @@ export class ParagraphEditor {
     const [a, b] = at;
     const chars = this.chars();
     if (!chars.length) return;
+    this.remember("style");
     const has = (s: number) => this.block.styles[s][kind];
     if (a === b) {
       // nothing selected: the next letters typed get the style
@@ -233,6 +268,55 @@ export class ParagraphEditor {
       for (let i = a; i < b; i++) chars[i].s = this.variant(chars[i].s, kind, on);
       this.rebuild(chars, a, b);
     }
+    this.onStyle();
+  }
+
+  private insert(text: string): void {
+    this.inserting = true;
+    try {
+      document.execCommand("insertText", false, text);
+    } finally {
+      this.inserting = false;
+    }
+  }
+
+  private snap(): Snap {
+    const chars = this.chars();
+    const [a, b] = this.selectionOffsets() ?? [chars.length, chars.length];
+    return { chars, a, b };
+  }
+
+  /**
+   * Keep the state before a change for undo. Typing (or deleting) in a row is one step, like
+   * in Word; a pause of a second, another kind of change, or a style change starts a new one.
+   */
+  private remember(kind: string): void {
+    const now = Date.now();
+    const same = kind === this.lastEdit.kind && (kind === "type" || kind === "delete") && now - this.lastEdit.at < 1000;
+    this.lastEdit = { kind, at: now };
+    if (same) return;
+    this.undoStack.push(this.snap());
+    if (this.undoStack.length > 200) this.undoStack.shift();
+    this.redoStack = [];
+  }
+
+  undo(): void {
+    const prev = this.undoStack.pop();
+    if (!prev) return;
+    this.redoStack.push(this.snap());
+    this.restore(prev);
+  }
+
+  redo(): void {
+    const next = this.redoStack.pop();
+    if (!next) return;
+    this.undoStack.push(this.snap());
+    this.restore(next);
+  }
+
+  private restore(s: Snap): void {
+    this.lastEdit = { kind: "", at: 0 };
+    this.rebuild(s.chars.map((c) => ({ ...c })), s.a, s.b);
     this.onStyle();
   }
 

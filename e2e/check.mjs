@@ -461,6 +461,13 @@ try {
     await page.keyboard.press("Control+b");
     await page.waitForTimeout(150);
     const lit = await page.evaluate(() => document.querySelector('.floating [data-act="bold"]')?.classList.contains("on"));
+    // Ctrl+Z takes the bold back, Ctrl+Y brings it again (the editor's own undo)
+    const boldAfter = () => page.evaluate(() => [...document.querySelectorAll(".para-editor span")].some((sp) => sp.textContent.includes("After") && Number(getComputedStyle(sp).fontWeight) >= 600));
+    await page.keyboard.press("Control+z");
+    const undone = !(await boldAfter());
+    await page.keyboard.press("Control+y");
+    const redone = await boldAfter();
+    check("edit text: Ctrl+Z / Ctrl+Y undo and redo bold inside the editor", undone && redone);
     await page.keyboard.press("Control+End");
     await page.click('.floating [data-act="italic"]');
     await page.keyboard.type(" Fin");

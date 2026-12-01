@@ -1581,10 +1581,37 @@ export class PdfEngine {
     };
   }
 
+  /**
+   * An Adobe XFA form? "dynamic": only Adobe apps can show it (others get the placeholder
+   * page it carries, "Please wait…"); "hybrid": it has normal form fields too.
+   */
+  xfaKind(): "none" | "dynamic" | "hybrid" {
+    const root = this.requireDoc().getTrailer().get("Root");
+    const af = root.get("AcroForm");
+    if (af.isNull() || af.get("XFA").isNull()) return "none";
+    const nr = root.get("NeedsRendering");
+    if (nr.isBoolean() && nr.asBoolean()) return "dynamic";
+    const fields = af.get("Fields");
+    return fields.isArray() && fields.length > 0 ? "hybrid" : "dynamic";
+  }
+
+  /**
+   * Filling a hybrid XFA form: drop its XFA part, or Adobe apps keep showing the XFA's (empty)
+   * values instead of the fields filled here. (In the same step as the change: undo brings it back.)
+   */
+  private dropXfa(): void {
+    const root = this.requireDoc().getTrailer().get("Root");
+    const af = root.get("AcroForm");
+    if (af.isNull() || af.get("XFA").isNull()) return;
+    af.delete("XFA");
+    if (!root.get("NeedsRendering").isNull()) root.delete("NeedsRendering");
+  }
+
   setFieldText(index: number, widget: number, value: string): WidgetInfo[] {
     this.op("Fill field", index, (page) => {
       const w = page.getWidgets()[widget];
       if (!w || w.getValue() === value) return false;
+      this.dropXfa();
       w.setTextValue(value);
       w.update();
     });
@@ -1595,6 +1622,7 @@ export class PdfEngine {
     this.op("Fill field", index, (page) => {
       const w = page.getWidgets()[widget];
       if (!w) return;
+      this.dropXfa();
       w.setChoiceValue(value);
       w.update();
     });
@@ -1605,6 +1633,7 @@ export class PdfEngine {
     this.op("Tick", index, (page) => {
       const w = page.getWidgets()[widget];
       if (!w) return;
+      this.dropXfa();
       w.toggle();
       w.update();
     });

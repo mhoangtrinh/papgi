@@ -109,3 +109,40 @@ describe("making form fields", () => {
     expect(page.getWidgets()[0].getValue()).toBe("Upright");
   });
 });
+
+describe("Adobe XFA forms", () => {
+  /** form.pdf with an XFA part added: "hybrid" (it keeps its normal fields) or "dynamic" (none, Adobe only). */
+  const xfa = (kind: "hybrid" | "dynamic") => {
+    const d = mupdf.Document.openDocument(sample("form.pdf"), "application/pdf") as mupdf.PDFDocument;
+    const root = d.getTrailer().get("Root");
+    const af = root.get("AcroForm");
+    af.put("XFA", d.addStream("<xdp:xdp xmlns:xdp=\"http://ns.adobe.com/xdp/\"><template/></xdp:xdp>", {}));
+    if (kind === "dynamic") {
+      af.put("Fields", d.newArray());
+      root.put("NeedsRendering", true);
+    }
+    return d.saveToBuffer("").asUint8Array();
+  };
+
+  it("tells the two kinds apart", () => {
+    const e = new PdfEngine(mupdf);
+    e.open(sample("form.pdf"));
+    expect(e.xfaKind()).toBe("none");
+    e.open(xfa("hybrid"));
+    expect(e.xfaKind()).toBe("hybrid");
+    e.open(xfa("dynamic"));
+    expect(e.xfaKind()).toBe("dynamic");
+  });
+
+  it("filling a hybrid form drops its XFA part (else Adobe shows the empty XFA values); undo brings it back", () => {
+    const e = new PdfEngine(mupdf);
+    e.open(xfa("hybrid"));
+    const i = e.listWidgets(0).findIndex((w) => w.kind === "text");
+    e.setFieldText(0, i, "Hoang");
+    expect(e.xfaKind()).toBe("none");
+    const saved = reopen(e);
+    expect(saved.getTrailer().get("Root").get("AcroForm").get("XFA").isNull()).toBe(true);
+    e.undo();
+    expect(e.xfaKind()).toBe("hybrid");
+  });
+});
