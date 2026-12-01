@@ -1,6 +1,6 @@
 # papgi
 
-PDF tools that run in your browser: edit text, annotate, fill and sign, merge, split, compress, and convert between PDFs and pictures. Files never leave your device, and it works offline once loaded.
+PDF tools that run in your browser: edit text, annotate, fill and sign, merge, split, compress, and convert between PDFs and pictures. Files never leave your device, and it works offline once loaded. Two parts download the first time they're used and then work offline too: the fonts for editing text (8 MB in all, a few per document) and text recognition (the program and each language, 1–3 MB each). Offline before that, papgi says so up front.
 
 **Live:** https://mhoangtrinh.github.io/papgi/
 

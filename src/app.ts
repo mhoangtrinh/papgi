@@ -7,7 +7,9 @@ import { Sidebar } from "./ui/sidebar";
 import { icon } from "./ui/icons";
 import { toast, askPassword, confirmDialog, showShortcuts, modal } from "./ui/dialogs";
 import { signatureDialog } from "./ui/signature-dialog";
-import { ocrDialog, runOcr } from "./ui/ocr";
+import { ocrDialog, runOcr, ocrMissingOffline } from "./ui/ocr";
+import { offline, NEEDS_INTERNET } from "./offline";
+import { OCR_LANGS } from "./core/ocrlangs";
 import { Organize } from "./ui/organize";
 import { ShapeOptions } from "./ui/shape-options";
 import { cropDialog } from "./ui/crop";
@@ -1540,8 +1542,15 @@ export class App {
     const scanned: number[] = [];
     for (let i = 0; i < this.info.pageCount; i++) if (!(await this.engine.pageHasText(i))) scanned.push(i);
     if (!scanned.length) return toast("Every page already has text that can be selected.");
+    // (offline, and never downloaded: say so now, not after a progress bar)
+    if ((await ocrMissingOffline(document.baseURI)) === "program") return toast(NEEDS_INTERNET.ocr, "error");
     const choice = await ocrDialog({ pageCount: this.info.pageCount, current: this.viewer.currentPage(), scanned, langs: this.settings.ocrLangs });
     if (!choice) return;
+    const missing = await ocrMissingOffline(document.baseURI, choice.langs);
+    if (missing) {
+      const names = Array.isArray(missing) ? missing.map((c) => t(OCR_LANGS.find((l) => l.code === c)?.name ?? c)).join(", ") : "";
+      return toast(names ? t("{langs}: not downloaded yet. Each language downloads once, the first time it's used. Connect and try again, or choose a language you've used before.", { langs: names }) : NEEDS_INTERNET.ocr, "error");
+    }
     this.settings.ocrLangs = choice.langs;
     saveSettings(this.settings);
     this.ocrRunning = true;
@@ -1554,7 +1563,10 @@ export class App {
       const pages = res.pages.length === 1 ? `page ${res.pages[0] + 1}` : `${res.pages.length} pages`;
       toast(`${res.stopped ? "Stopped. " : ""}Recognized ${res.words} words on ${pages}. Select, search or edit them now.`);
     } catch (e) {
-      toast(`Text recognition failed: ${(e as Error).message}`, "error");
+      // (the recognition library rejects with a string, or nothing at all, when its files can't be loaded)
+      const msg = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+      if (offline()) toast(NEEDS_INTERNET.ocr, "error");
+      else toast(`Text recognition failed: ${msg && !/fetch|network/i.test(msg) ? msg : "its files couldn't be loaded. Check the internet connection and try again."}`, "error");
     } finally {
       this.ocrRunning = false;
     }

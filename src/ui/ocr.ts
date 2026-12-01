@@ -7,6 +7,7 @@ import type { OcrWord } from "../engine/engine";
 import { wordsToPage, ocrScale, type TessBlock } from "../core/ocrwords";
 import { OCR_LANGS, MAX_OCR_LANGS } from "../core/ocrlangs";
 import { modal } from "./dialogs";
+import { offline, stored, storedAny } from "../offline";
 import { icon } from "./icons";
 
 export interface OcrChoice {
@@ -96,6 +97,21 @@ class Progress {
   close(): void {
     this.el.remove();
   }
+}
+
+/**
+ * Offline, and the recognition program or one of `langs` was never downloaded: "program", or
+ * the missing languages' codes. Null when nothing is missing (or online: then they download).
+ */
+export async function ocrMissingOffline(base: string, langs: string[] = []): Promise<"program" | string[] | null> {
+  if (!offline()) return null;
+  const o = new URL("ocr/", base).href;
+  // (which build of the program loads depends on the processor: any of them is enough)
+  const cores = ["tesseract-core-relaxedsimd-lstm.wasm.js", "tesseract-core-simd-lstm.wasm.js", "tesseract-core-lstm.wasm.js"].map((f) => o + f);
+  if (!(await stored([`${o}worker.min.js`])) || !(await storedAny(cores))) return "program";
+  const missing: string[] = [];
+  for (const l of langs) if (!(await stored([`${o}lang/${l}.traineddata.gz`]))) missing.push(l);
+  return missing.length ? missing : null;
 }
 
 /**

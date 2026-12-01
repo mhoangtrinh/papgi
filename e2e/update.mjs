@@ -135,6 +135,40 @@ try {
     await tool.waitForFunction(() => window.papgiBuild === "A", null, { timeout: 15000 }).catch(() => {});
     check("and Reload there switches", (await tool.evaluate(() => window.papgiBuild).catch(() => "?")) === "A");
   }
+
+  // ---- offline, before the fonts / text recognition were ever downloaded: a clear note up front ----
+  {
+    const octx = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: "en-US" });
+    const op = await octx.newPage();
+    await op.goto(URL_);
+    await op.waitForSelector(".hub-home");
+    await op.waitForFunction(() => navigator.serviceWorker?.ready.then(() => true));
+    await op.reload();
+    await op.waitForFunction(() => !!navigator.serviceWorker.controller, null, { timeout: 30000 });
+    await op.evaluate(async () => {
+      for (const n of ["paper.pdf", "scan.pdf"]) window["__" + n] = new Uint8Array(await (await fetch("./samples/" + n)).arrayBuffer());
+    });
+    await octx.setOffline(true);
+    const openIt = (n) => op.evaluate((n) => window.papgi.openInEditor({ name: n, bytes: window["__" + n].slice(), handle: null }), n);
+    await openIt("paper.pdf");
+    await op.waitForSelector(".page canvas");
+    await op.keyboard.press("e");
+    const q = (await op.evaluate(() => window.papgi.engine.search("Power is the dominant")))[0].quads[0];
+    const p = await op.evaluate(([x, y]) => { const el = document.querySelector(".page"); const r = el.getBoundingClientRect(); const i = window.papgi.info.pages[0]; return [r.left + ((x - i.x) / i.w) * r.width, r.top + ((y - i.y) / i.h) * r.height]; }, [q[0] + 3, (q[1] + q[5]) / 2]);
+    await op.mouse.click(p[0], p[1]);
+    await op.waitForTimeout(800);
+    const editNote = await op.evaluate(() => document.querySelector(".toast.show")?.textContent ?? "");
+    check("offline, fonts never downloaded: clicking a paragraph says it needs the internet once (no editor)", /internet once/.test(editNote) && !(await op.locator(".para-editor").count()), editNote);
+    await op.keyboard.press("v");
+    await openIt("scan.pdf");
+    await op.waitForTimeout(800);
+    await op.click("#btn-doc");
+    await op.click('#doc-menu [data-menu="ocr"]');
+    await op.waitForTimeout(800);
+    const ocrNote = await op.evaluate(() => document.querySelector(".toast.show")?.textContent ?? "");
+    check("offline, text recognition never used: says so right away (no dialog, no progress bar)", /internet the first time/.test(ocrNote) && !(await op.locator(".ocr-dialog").count()), ocrNote);
+    await octx.close();
+  }
 } finally {
   await browser.close();
   server.close();

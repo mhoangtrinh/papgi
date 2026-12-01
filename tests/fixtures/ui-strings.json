@@ -126,6 +126,7 @@
  "Contents: bookmarks or headings",
  "Copied drawing. Paste with Ctrl+V.",
  "Copy (Ctrl+C)",
+ "Couldn't download a font papgi needs. You seem to be offline: connect and press Ctrl+Enter again (your changes are still here).",
  "Couldn't open form.pdf: it isn't a PDF, or it is too damaged to open.",
  "Crop",
  "Crop pages",
@@ -207,6 +208,7 @@
  "Edit, annotate, fill & sign, recognize scans",
  "Editable Word document, or pages as pictures",
  "Editable text",
+ "Editing text needs the internet once: papgi downloads the fonts for it the first time, then they work offline too. Connect and try again.",
  "Editor:",
  "Ellipse",
  "English",
@@ -546,6 +548,7 @@
  "Text box",
  "Text box (T)",
  "Text boxes",
+ "Text recognition needs the internet the first time: the program and each language download once, then they work offline too. Connect and try again.",
  "Text size",
  "Text, fonts, columns, lists and pictures rebuilt so you can edit them. Lines and boxes sit behind the text as a picture",
  "The current document has unsaved changes.",
@@ -647,6 +650,7 @@
  "Zoom out (Ctrl −)",
  "drop files anywhere on this page. One PDF opens to edit, several get merged, pictures become a PDF.",
  "github.com/mhoangtrinh/papgi",
+ "its files couldn't be loaded. Check the internet connection and try again.",
  "just now · 1 page · 15 KB",
  "just now · 1 page · 161 KB",
  "just now · 1 page · 186 KB",
@@ -680,5 +684,6 @@
  "papgi is a PDF editor and toolbox that runs entirely in your browser. Your files are never uploaded: opening, editing, converting and text recognition all happen on this device, and it works offline once loaded.",
  "papgi reads the page images and adds their words as hidden text, so you can select, search, highlight and edit them. It all happens on this device.",
  "this PDF",
+ "{langs}: not downloaded yet. Each language downloads once, the first time it's used. Connect and try again, or choose a language you've used before.",
  "Čeština"
 ]

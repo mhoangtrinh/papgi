@@ -3,6 +3,7 @@ import { lang, t } from "../i18n";
 import type { DocInfo, PageInfo, AnnotInfo, WidgetInfo, SearchHit, EditBlock, ClipInfo } from "../engine/engine";
 import { fromPasteEvent, pictureBytes, readClipboard, writeClipboardText, type ClipboardContent } from "./clipboard";
 import { editorRaise, loadTextBoxFont } from "./textbox-metrics";
+import { offline, stored, NEEDS_INTERNET } from "../offline";
 import { ParagraphEditor } from "./text-editor";
 import type { Engine } from "../engine/client";
 import type { Settings, Tool, SavedSignature, Spread } from "../storage";
@@ -2526,6 +2527,12 @@ export class Viewer {
       return;
     }
     if (!block.editable) return void toast(block.reason ?? "This text can't be edited.", "error");
+    // offline, and the fonts for this paragraph were never downloaded: say so before any typing
+    const fontBase = new URL("fonts/", document.baseURI).href;
+    if (offline()) {
+      const files = [...new Set(block.styles.map((st) => (st.ocr ? (this.host.settings.ocrSerif ? "LiberationSerif-Regular.ttf" : "LiberationSans-Regular.ttf") : st.file)))];
+      if (!(await stored(files.map((f) => new URL(f, fontBase).href)))) return void toast(NEEDS_INTERNET.edit, "error");
+    }
     pv.svg.querySelector(".g-hover")?.replaceChildren();
     const ed = new ParagraphEditor(pv.index, block, pv.info, new URL("fonts/", document.baseURI).href, (commit) => void this.closeParagraph(commit), () => syncStyle());
     // the B / I buttons show what the selection is
@@ -2599,7 +2606,9 @@ export class Viewer {
       if (result.warnings.length) toast(result.warnings[result.warnings.length - 1]);
     } catch (err) {
       ed.el.classList.remove("saving");
-      toast((err as Error).message, "error");
+      const msg = err instanceof Error ? err.message : String(err);
+      // (e.g. a bold font that was never downloaded, and the internet is gone: the editor stays open)
+      toast(/download a font/i.test(msg) && offline() ? "Couldn't download a font papgi needs. You seem to be offline: connect and press Ctrl+Enter again (your changes are still here)." : msg, "error");
       return;
     } finally {
       this.paraBusy = false;
